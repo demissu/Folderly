@@ -28,3 +28,9 @@ xcuserdata/
 .env
 .env.*
 !.env.example
+
+# Release artifacts
+dist/
+Folderly.icns
+Folderly.iconset/
+FolderlyIcon.png
