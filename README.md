@@ -4,6 +4,10 @@ A tiny native macOS utility for customizing folder icons.
 
 Folderly lets you drop in a folder, choose a visual style, preview it live, and apply the generated icon directly to Finder.
 
+<p align="center">
+  <img src="Assets/Screenshots/folderly-preview.png" alt="Folderly for macOS" width="900">
+</p>
+
 No account.  
 No cloud.  
 No AI.  
@@ -44,19 +48,6 @@ Then:
 - Custom Folderly app icon
 - Native `.app` bundle distribution
 - No third-party dependencies
-
-## Screenshots
-
-Screenshots can be added under:
-
-`Assets/Screenshots/`
-
-Suggested files:
-
-- `folderly-main.png`
-- `folderly-monogram.png`
-- `folderly-symbol.png`
-- `folderly-folder.png`
 
 ## Requirements
 
