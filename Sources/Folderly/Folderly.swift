@@ -1,8 +1,30 @@
 import SwiftUI
 import AppKit
 
+final class FolderlyAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(
+        _ notification: Notification
+    ) {
+        NSApp.setActivationPolicy(.regular)
+
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            NSApp.windows.first?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    func applicationDidBecomeActive(
+        _ notification: Notification
+    ) {
+        NSApp.windows.first?.makeKeyAndOrderFront(nil)
+    }
+}
+
 @main
 struct FolderlyApp: App {
+    @NSApplicationDelegateAdaptor(FolderlyAppDelegate.self)
+    private var appDelegate
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -33,6 +55,9 @@ struct IconPalette: Identifiable {
 }
 
 struct ContentView: View {
+    @StateObject private var recentFoldersStore = RecentFoldersStore()
+    @StateObject private var presetsStore = PresetsStore()
+
     @State private var selectedFolder: URL?
     @State private var isDropTargeted = false
     @State private var errorMessage: String?
@@ -54,6 +79,17 @@ struct ContentView: View {
 
     @State private var selectedPaletteID: String? = "graphite"
 
+    @State private var isShowingPresetSheet = false
+    @State private var presetName = ""
+    @FocusState private var isPresetNameFocused: Bool
+
+    @State private var isShowingSymbolSheet = false
+    @State private var symbolSearch = ""
+    @FocusState private var isSymbolSearchFocused: Bool
+
+    @State private var batchResultMessage: String?
+    @State private var exportResultMessage: String?
+
     @State private var applyState: ApplyState = .idle
     @State private var iconRefreshToken = UUID()
 
@@ -69,6 +105,152 @@ struct ContentView: View {
         "person",
         "heart"
     ]
+
+    private let searchableSymbols = [
+        "archivebox",
+        "archivebox.fill",
+        "arrow.clockwise",
+        "arrow.counterclockwise",
+        "arrow.down",
+        "arrow.down.circle",
+        "arrow.left",
+        "arrow.right",
+        "arrow.triangle.2.circlepath",
+        "arrow.up",
+        "arrow.up.circle",
+        "bag",
+        "bag.fill",
+        "bell",
+        "bell.fill",
+        "bolt",
+        "bolt.fill",
+        "book",
+        "book.fill",
+        "bookmark",
+        "bookmark.fill",
+        "briefcase",
+        "briefcase.fill",
+        "calendar",
+        "camera",
+        "camera.fill",
+        "cart",
+        "cart.fill",
+        "checkmark",
+        "checkmark.circle",
+        "checkmark.circle.fill",
+        "circle.grid.2x2",
+        "clock",
+        "clock.fill",
+        "cloud",
+        "cloud.fill",
+        "command",
+        "creditcard",
+        "creditcard.fill",
+        "cube",
+        "cube.fill",
+        "desktopcomputer",
+        "doc",
+        "doc.fill",
+        "doc.text",
+        "doc.text.fill",
+        "envelope",
+        "envelope.fill",
+        "eye",
+        "eye.fill",
+        "film",
+        "film.fill",
+        "flag",
+        "flag.fill",
+        "folder",
+        "folder.fill",
+        "gear",
+        "gearshape",
+        "gearshape.fill",
+        "globe",
+        "hammer",
+        "hammer.fill",
+        "heart",
+        "heart.fill",
+        "house",
+        "house.fill",
+        "key",
+        "key.fill",
+        "keyboard",
+        "laptopcomputer",
+        "leaf",
+        "leaf.fill",
+        "lightbulb",
+        "lightbulb.fill",
+        "link",
+        "lock",
+        "lock.fill",
+        "magnifyingglass",
+        "map",
+        "map.fill",
+        "moon",
+        "moon.fill",
+        "music.note",
+        "paintbrush",
+        "paintbrush.fill",
+        "paperclip",
+        "paperplane",
+        "paperplane.fill",
+        "pencil",
+        "pencil.circle",
+        "person",
+        "person.fill",
+        "person.2",
+        "person.2.fill",
+        "photo",
+        "photo.fill",
+        "pin",
+        "pin.fill",
+        "printer",
+        "printer.fill",
+        "shippingbox",
+        "shippingbox.fill",
+        "sparkles",
+        "star",
+        "star.fill",
+        "sun.max",
+        "sun.max.fill",
+        "tag",
+        "tag.fill",
+        "terminal",
+        "terminal.fill",
+        "tray",
+        "tray.fill",
+        "trash",
+        "trash.fill",
+        "video",
+        "video.fill",
+        "wand.and.stars",
+        "wrench",
+        "wrench.fill"
+    ]
+
+    private var filteredSearchableSymbols: [String] {
+        let available = searchableSymbols.filter {
+            NSImage(
+                systemSymbolName: $0,
+                accessibilityDescription: nil
+            ) != nil
+        }
+
+        let query = symbolSearch
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+            .lowercased()
+
+        guard !query.isEmpty else {
+            return available
+        }
+
+        return available.filter {
+            $0.lowercased().contains(query)
+        }
+    }
 
     private let palettes: [IconPalette] = [
         IconPalette(
@@ -168,16 +350,21 @@ struct ContentView: View {
     ]
 
     private var windowHeight: CGFloat {
+        if selectedFolder == nil,
+           !recentFoldersStore.folders.isEmpty {
+            return 590
+        }
+
         guard isCustomizing else {
             return 470
         }
 
         switch editorStyle {
         case .monogram:
-            return 530
+            return 610
 
         case .symbol, .folder:
-            return 620
+            return 700
         }
     }
 
@@ -202,6 +389,9 @@ struct ContentView: View {
             maxHeight: windowHeight
         )
         .background(Color(nsColor: .windowBackgroundColor))
+        .onAppear {
+            recentFoldersStore.pruneMissingFolders()
+        }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first else {
                 return false
@@ -210,6 +400,12 @@ struct ContentView: View {
             return selectFolder(url)
         } isTargeted: { targeted in
             isDropTargeted = targeted
+        }
+        .sheet(isPresented: $isShowingPresetSheet) {
+            savePresetSheet
+        }
+        .sheet(isPresented: $isShowingSymbolSheet) {
+            symbolSearchSheet
         }
         .alert(
             "Folderly",
@@ -227,6 +423,40 @@ struct ContentView: View {
             }
         } message: {
             Text(errorMessage ?? "")
+        }
+        .alert(
+            "Batch Apply",
+            isPresented: Binding(
+                get: { batchResultMessage != nil },
+                set: { newValue in
+                    if !newValue {
+                        batchResultMessage = nil
+                    }
+                }
+            )
+        ) {
+            Button("OK", role: .cancel) {
+                batchResultMessage = nil
+            }
+        } message: {
+            Text(batchResultMessage ?? "")
+        }
+        .alert(
+            "PNG Export",
+            isPresented: Binding(
+                get: { exportResultMessage != nil },
+                set: { newValue in
+                    if !newValue {
+                        exportResultMessage = nil
+                    }
+                }
+            )
+        ) {
+            Button("OK", role: .cancel) {
+                exportResultMessage = nil
+            }
+        } message: {
+            Text(exportResultMessage ?? "")
         }
     }
 
@@ -281,9 +511,100 @@ struct ContentView: View {
             }
             .buttonStyle(.borderedProminent)
 
+            if !recentFoldersStore.folders.isEmpty {
+                recentFoldersSection
+                    .padding(.top, 10)
+            }
+
             Spacer()
         }
         .padding(26)
+    }
+
+    // MARK: - Recent Folders
+
+    private var recentFoldersSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("RECENT")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .tracking(0.55)
+
+                Spacer()
+
+                Button("Clear") {
+                    recentFoldersStore.clear()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 0) {
+                ForEach(
+                    Array(recentFoldersStore.folders.enumerated()),
+                    id: \.element.id
+                ) { index, recentFolder in
+                    recentFolderRow(recentFolder)
+
+                    if index < recentFoldersStore.folders.count - 1 {
+                        Divider()
+                            .padding(.leading, 36)
+                    }
+                }
+            }
+            .background(
+                RoundedRectangle(
+                    cornerRadius: 11,
+                    style: .continuous
+                )
+                .fill(Color.primary.opacity(0.03))
+            )
+        }
+        .frame(maxWidth: 360)
+    }
+
+    private func recentFolderRow(
+        _ recentFolder: RecentFolder
+    ) -> some View {
+        Button {
+            if !selectFolder(recentFolder.url) {
+                recentFoldersStore.remove(recentFolder)
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(nsImage: folderIcon(for: recentFolder.url))
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 24, height: 24)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(recentFolder.name)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    Text(displayPath(for: recentFolder.url))
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 42)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Selected Folder
@@ -388,6 +709,8 @@ struct ContentView: View {
                     symbolPicker
                 }
 
+                presetPicker
+
                 palettePicker
 
                 appearanceControls
@@ -481,7 +804,24 @@ struct ContentView: View {
 
     private var symbolPicker: some View {
         VStack(alignment: .leading, spacing: 7) {
-            sectionTitle("Symbol")
+            HStack {
+                sectionTitle("Symbol")
+
+                Spacer()
+
+                Button {
+                    symbolSearch = ""
+                    isShowingSymbolSheet = true
+                } label: {
+                    Label(
+                        "More Symbols…",
+                        systemImage: "magnifyingglass"
+                    )
+                    .font(.system(size: 10, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+            }
 
             HStack(spacing: 7) {
                 ForEach(symbols.prefix(5), id: \.self) { symbol in
@@ -530,6 +870,431 @@ struct ContentView: View {
             .frame(height: 34)
         }
         .buttonStyle(.plain)
+    }
+
+    // MARK: - Presets
+
+    private var presetPicker: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                sectionTitle("Presets")
+
+                Spacer()
+
+                Button {
+                    presetName = ""
+                    isShowingPresetSheet = true
+                } label: {
+                    Label(
+                        "Save",
+                        systemImage: "plus"
+                    )
+                    .font(.system(size: 10, weight: .medium))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(
+                    presetsStore.canAddPreset
+                    ? Color.secondary
+                    : Color.secondary.opacity(0.4)
+                )
+                .disabled(!presetsStore.canAddPreset)
+                .help(
+                    presetsStore.canAddPreset
+                    ? "Save Current Style as Preset"
+                    : "Maximum 8 presets"
+                )
+            }
+
+            if presetsStore.presets.isEmpty {
+                HStack {
+                    Image(systemName: "square.stack")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.tertiary)
+
+                    Text("Save a style to reuse it on other folders.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+                }
+                .padding(.horizontal, 11)
+                .frame(height: 38)
+                .background(
+                    RoundedRectangle(
+                        cornerRadius: 9,
+                        style: .continuous
+                    )
+                    .fill(Color.primary.opacity(0.025))
+                )
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        ForEach(presetsStore.presets) { preset in
+                            presetButton(preset)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func presetButton(
+        _ preset: IconPreset
+    ) -> some View {
+        Button {
+            applyPreset(preset)
+        } label: {
+            HStack(spacing: 7) {
+                ZStack {
+                    RoundedRectangle(
+                        cornerRadius: 6,
+                        style: .continuous
+                    )
+                    .fill(
+                        Color(
+                            nsColor: preset.backgroundColor
+                        )
+                    )
+                    .frame(width: 24, height: 24)
+
+                    if preset.styleRawValue == EditorStyle.monogram.rawValue {
+                        Text("Aa")
+                            .font(.system(size: 8, weight: .medium))
+                            .foregroundStyle(
+                                Color(
+                                    nsColor: preset.foregroundColor
+                                )
+                            )
+                    } else {
+                        Image(systemName: preset.symbol)
+                            .font(.system(size: 9, weight: .regular))
+                            .foregroundStyle(
+                                Color(
+                                    nsColor: preset.foregroundColor
+                                )
+                            )
+                    }
+                }
+
+                Text(preset.name)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                Button {
+                    presetsStore.remove(preset)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .help("Delete Preset")
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 34)
+            .background(
+                RoundedRectangle(
+                    cornerRadius: 8,
+                    style: .continuous
+                )
+                .fill(Color.primary.opacity(0.03))
+            )
+            .overlay {
+                RoundedRectangle(
+                    cornerRadius: 8,
+                    style: .continuous
+                )
+                .strokeBorder(
+                    Color.primary.opacity(0.06),
+                    lineWidth: 1
+                )
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var savePresetSheet: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("Save Preset")
+                    .font(.system(size: 18, weight: .semibold))
+
+                Text("Save the current style, symbol and colors for reuse.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            TextField(
+                "Preset name",
+                text: $presetName
+            )
+            .textFieldStyle(.roundedBorder)
+            .focused($isPresetNameFocused)
+            .onSubmit {
+                saveCurrentPreset()
+            }
+
+            HStack {
+                Button("Cancel") {
+                    isPresetNameFocused = false
+                    isShowingPresetSheet = false
+                    presetName = ""
+                }
+
+                Spacer()
+
+                Button("Save") {
+                    saveCurrentPreset()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(
+                    presetName
+                        .trimmingCharacters(
+                            in: .whitespacesAndNewlines
+                        )
+                        .isEmpty
+                )
+            }
+        }
+        .padding(22)
+        .frame(width: 330)
+        .onAppear {
+            NSApp.activate(ignoringOtherApps: true)
+
+            DispatchQueue.main.async {
+                NSApp.keyWindow?.makeKey()
+                NSApp.keyWindow?.makeFirstResponder(nil)
+
+                DispatchQueue.main.async {
+                    isPresetNameFocused = true
+                }
+            }
+        }
+    }
+
+    private func saveCurrentPreset() {
+        let cleanName = presetName
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+
+        guard !cleanName.isEmpty else {
+            return
+        }
+
+        let preset = IconPreset(
+            name: cleanName,
+            styleRawValue: editorStyle.rawValue,
+            symbol: selectedSymbol,
+            background: resolvedNSColor(backgroundColor),
+            foreground: resolvedNSColor(foregroundColor)
+        )
+
+        guard presetsStore.add(preset) else {
+            errorMessage = "Folderly supports up to 8 presets."
+            return
+        }
+
+        presetName = ""
+        isShowingPresetSheet = false
+    }
+
+    private func applyPreset(
+        _ preset: IconPreset
+    ) {
+        guard let style = EditorStyle(
+            rawValue: preset.styleRawValue
+        ) else {
+            return
+        }
+
+        editorStyle = style
+        selectedSymbol = preset.symbol
+
+        backgroundColor = Color(
+            nsColor: preset.backgroundColor
+        )
+
+        foregroundColor = Color(
+            nsColor: preset.foregroundColor
+        )
+
+        selectedPaletteID = nil
+        applyState = .idle
+    }
+
+    // MARK: - Symbol Search
+
+    private var symbolSearchSheet: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Choose Symbol")
+                        .font(
+                            .system(
+                                size: 17,
+                                weight: .semibold
+                            )
+                        )
+
+                    Text("Search SF Symbols")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                Button("Done") {
+                    isSymbolSearchFocused = false
+                    isShowingSymbolSheet = false
+                    symbolSearch = ""
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
+
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+
+                TextField(
+                    "Search symbols",
+                    text: $symbolSearch
+                )
+                .textFieldStyle(.plain)
+                .focused($isSymbolSearchFocused)
+
+                if !symbolSearch.isEmpty {
+                    Button {
+                        symbolSearch = ""
+                    } label: {
+                        Image(
+                            systemName: "xmark.circle.fill"
+                        )
+                        .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 34)
+            .background(
+                RoundedRectangle(
+                    cornerRadius: 9,
+                    style: .continuous
+                )
+                .fill(Color.primary.opacity(0.045))
+            )
+            .padding(.horizontal, 18)
+            .padding(.bottom, 12)
+
+            Divider()
+
+            if filteredSearchableSymbols.isEmpty {
+                VStack(spacing: 8) {
+                    Spacer()
+
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 26))
+                        .foregroundStyle(.tertiary)
+
+                    Text("No symbols found")
+                        .font(.system(size: 12, weight: .medium))
+
+                    Text("Try another search.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity)
+            } else {
+                ScrollView {
+                    LazyVGrid(
+                        columns: Array(
+                            repeating: GridItem(
+                                .flexible(),
+                                spacing: 8
+                            ),
+                            count: 6
+                        ),
+                        spacing: 8
+                    ) {
+                        ForEach(
+                            filteredSearchableSymbols,
+                            id: \.self
+                        ) { symbol in
+                            searchableSymbolButton(symbol)
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+        }
+        .frame(
+            width: 410,
+            height: 440
+        )
+        .onAppear {
+            NSApp.activate(
+                ignoringOtherApps: true
+            )
+
+            DispatchQueue.main.async {
+                isSymbolSearchFocused = true
+            }
+        }
+    }
+
+    private func searchableSymbolButton(
+        _ symbol: String
+    ) -> some View {
+        Button {
+            selectedSymbol = symbol
+            applyState = .idle
+
+            isSymbolSearchFocused = false
+            isShowingSymbolSheet = false
+            symbolSearch = ""
+        } label: {
+            ZStack {
+                RoundedRectangle(
+                    cornerRadius: 9,
+                    style: .continuous
+                )
+                .fill(
+                    selectedSymbol == symbol
+                    ? Color.accentColor.opacity(0.14)
+                    : Color.primary.opacity(0.025)
+                )
+
+                RoundedRectangle(
+                    cornerRadius: 9,
+                    style: .continuous
+                )
+                .strokeBorder(
+                    selectedSymbol == symbol
+                    ? Color.accentColor.opacity(0.70)
+                    : Color.primary.opacity(0.06),
+                    lineWidth: 1
+                )
+
+                Image(systemName: symbol)
+                    .font(
+                        .system(
+                            size: 17,
+                            weight: .regular
+                        )
+                    )
+            }
+            .frame(height: 46)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(symbol)
     }
 
     // MARK: - Palette
@@ -686,6 +1451,28 @@ struct ContentView: View {
 
             Spacer()
 
+            Button {
+                exportPNG(for: folder)
+            } label: {
+                Label(
+                    "Export PNG…",
+                    systemImage: "square.and.arrow.up"
+                )
+            }
+            .buttonStyle(.bordered)
+            .help("Export the current icon as a PNG file")
+
+            Button {
+                chooseFoldersForBatchApply()
+            } label: {
+                Label(
+                    "Apply to Multiple…",
+                    systemImage: "square.stack.3d.up"
+                )
+            }
+            .buttonStyle(.bordered)
+            .help("Apply the current style to multiple folders")
+
             if applyState == .applied {
                 Label(
                     "Applied",
@@ -715,6 +1502,265 @@ struct ContentView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
+    }
+
+    // MARK: - PNG Export
+
+    private func exportPNG(
+        for folder: URL
+    ) {
+        guard let image = renderIconImage(for: folder) else {
+            errorMessage = "Folderly could not render this icon."
+            return
+        }
+
+        guard let pngData = pngData(from: image) else {
+            errorMessage = "Folderly could not create the PNG file."
+            return
+        }
+
+        let panel = NSSavePanel()
+
+        panel.title = "Export Folderly Icon"
+        panel.prompt = "Export"
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        panel.nameFieldStringValue =
+            sanitizedExportFilename(
+                for: folder
+            ) + "-icon.png"
+
+        if #available(macOS 12.0, *) {
+            panel.allowedContentTypes = [.png]
+        }
+
+        guard panel.runModal() == .OK,
+              let destination = panel.url else {
+            return
+        }
+
+        do {
+            try pngData.write(
+                to: destination,
+                options: .atomic
+            )
+
+            exportResultMessage =
+                "Exported \(destination.lastPathComponent)."
+        } catch {
+            errorMessage =
+                "Folderly could not save the PNG file."
+        }
+    }
+
+    private func pngData(
+        from image: NSImage
+    ) -> Data? {
+        let targetSize = NSSize(
+            width: 1024,
+            height: 1024
+        )
+
+        guard let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: 1024,
+            pixelsHigh: 1024,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            return nil
+        }
+
+        bitmap.size = targetSize
+
+        NSGraphicsContext.saveGraphicsState()
+
+        guard let context = NSGraphicsContext(
+            bitmapImageRep: bitmap
+        ) else {
+            NSGraphicsContext.restoreGraphicsState()
+            return nil
+        }
+
+        NSGraphicsContext.current = context
+
+        context.imageInterpolation = .high
+
+        NSColor.clear.setFill()
+
+        NSBezierPath(
+            rect: NSRect(
+                origin: .zero,
+                size: targetSize
+            )
+        )
+        .fill()
+
+        image.draw(
+            in: NSRect(
+                origin: .zero,
+                size: targetSize
+            ),
+            from: NSRect(
+                origin: .zero,
+                size: image.size
+            ),
+            operation: .sourceOver,
+            fraction: 1.0
+        )
+
+        context.flushGraphics()
+
+        NSGraphicsContext.restoreGraphicsState()
+
+        return bitmap.representation(
+            using: .png,
+            properties: [:]
+        )
+    }
+
+    private func sanitizedExportFilename(
+        for folder: URL
+    ) -> String {
+        let original = folder.lastPathComponent
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+
+        let invalidCharacters = CharacterSet(
+            charactersIn: "/:"
+        )
+
+        let components = original.components(
+            separatedBy: invalidCharacters
+        )
+
+        let cleaned = components
+            .joined(separator: "-")
+            .trimmingCharacters(
+                in: .whitespacesAndNewlines
+            )
+
+        return cleaned.isEmpty
+            ? "Folderly"
+            : cleaned
+    }
+
+    // MARK: - Batch Apply
+
+    private func chooseFoldersForBatchApply() {
+        let panel = NSOpenPanel()
+
+        panel.title = "Apply to Multiple Folders"
+        panel.prompt = "Apply"
+        panel.message =
+            "Choose the folders that should receive the current Folderly style."
+
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.canCreateDirectories = false
+        panel.resolvesAliases = true
+
+        guard panel.runModal() == .OK else {
+            return
+        }
+
+        let folders = panel.urls.map {
+            $0.standardizedFileURL
+        }
+
+        guard !folders.isEmpty else {
+            return
+        }
+
+        applyCurrentStyle(to: folders)
+    }
+
+    private func applyCurrentStyle(
+        to folders: [URL]
+    ) {
+        var successCount = 0
+        var failedFolders: [String] = []
+
+        for folder in folders {
+            guard isValidFolderForBatchApply(folder) else {
+                failedFolders.append(folder.lastPathComponent)
+                continue
+            }
+
+            guard let image = renderIconImage(for: folder) else {
+                failedFolders.append(folder.lastPathComponent)
+                continue
+            }
+
+            let success = NSWorkspace.shared.setIcon(
+                image,
+                forFile: folder.path,
+                options: []
+            )
+
+            guard success else {
+                failedFolders.append(folder.lastPathComponent)
+                continue
+            }
+
+            NSWorkspace.shared.noteFileSystemChanged(
+                folder.path
+            )
+
+            recentFoldersStore.add(folder)
+            successCount += 1
+        }
+
+        iconRefreshToken = UUID()
+
+        if successCount > 0 {
+            applyState = .applied
+        }
+
+        if failedFolders.isEmpty {
+            let noun =
+                successCount == 1
+                ? "folder"
+                : "folders"
+
+            batchResultMessage =
+                "Applied the current style to \(successCount) \(noun)."
+        } else {
+            let failedNames = failedFolders.joined(
+                separator: ", "
+            )
+
+            batchResultMessage =
+                "Applied to \(successCount) folder(s). " +
+                "Could not update: \(failedNames)."
+        }
+    }
+
+    private func isValidFolderForBatchApply(
+        _ folder: URL
+    ) -> Bool {
+        var isDirectory: ObjCBool = false
+
+        let exists = FileManager.default.fileExists(
+            atPath: folder.path,
+            isDirectory: &isDirectory
+        )
+
+        guard exists,
+              isDirectory.boolValue else {
+            return false
+        }
+
+        return FileManager.default.isWritableFile(
+            atPath: folder.path
+        )
     }
 
     private func sectionTitle(_ title: String) -> some View {
@@ -1171,6 +2217,8 @@ struct ContentView: View {
             }
 
             selectedFolder = normalizedURL
+            recentFoldersStore.add(normalizedURL)
+
             isCustomizing = false
             applyState = .idle
             errorMessage = nil
