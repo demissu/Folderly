@@ -4,12 +4,28 @@ A tiny native macOS utility for customizing folder icons.
 
 Folderly lets you drop in a folder, choose a visual style, preview it live, and apply the generated icon directly to Finder.
 
-No account.
-No cloud.
-No AI.
+No account.  
+No cloud.  
+No AI.  
 No background service.
 
 Just folders.
+
+## Download
+
+Download the latest macOS build from the repository's **Releases** section.
+
+For v0.1.0, download:
+
+`Folderly-v0.1.0.zip`
+
+Then:
+
+1. Unzip the archive.
+2. Move `Folderly.app` to Applications.
+3. Open Folderly.
+
+> Folderly v0.1.0 is currently ad-hoc signed and not yet notarized by Apple. macOS may show a Gatekeeper warning on another Mac.
 
 ## Features
 
@@ -25,10 +41,30 @@ Just folders.
 - Restore the original macOS folder icon
 - Native dark and light mode
 - Native SwiftUI + AppKit implementation
+- Custom Folderly app icon
+- Native `.app` bundle distribution
+- No third-party dependencies
+
+## Screenshots
+
+Screenshots can be added under:
+
+`Assets/Screenshots/`
+
+Suggested files:
+
+- `folderly-main.png`
+- `folderly-monogram.png`
+- `folderly-symbol.png`
+- `folderly-folder.png`
 
 ## Requirements
 
 - macOS 14 or later
+- Apple Silicon for the current published build
+
+For source development:
+
 - Swift 6.2 or later
 - Apple Swift toolchain / Command Line Tools
 
@@ -44,7 +80,7 @@ Or build first:
 
 ## How it works
 
-Folderly generates a native NSImage for the selected visual style and applies it to a folder using macOS NSWorkspace.
+Folderly generates a native `NSImage` for the selected visual style and applies it to a folder using macOS `NSWorkspace`.
 
 The custom icon remains attached to the folder after Folderly closes.
 
@@ -78,7 +114,7 @@ It does not try to become a Finder replacement or a file manager.
 
 Its job is simple:
 
-Make folders easier to recognize and nicer to look at.
+> Make folders easier to recognize and nicer to look at.
 
 ## Privacy
 
@@ -92,30 +128,31 @@ Folderly:
 
 Folderly only needs the selected folder path in order to apply or restore its custom icon.
 
-## Project status
+## Project Status
 
-Folderly is currently an early working version.
+### v0.1.0
 
-### v0.1
-
-Working:
+Available now:
 
 - Folder selection
 - Drag and drop
 - Monogram style
 - Symbol style
 - Folder style
-- Color palettes
+- Built-in color palettes
 - Custom colors
 - Finder icon application
 - Restore default icon
+- Dynamic editor sizing
+- Native dark and light mode
+- Custom Folderly app icon
+- Release `.app` bundle
+- GitHub release ZIP
 
 Planned:
 
-- Application bundle distribution
-- Code signing
-- Notarization
-- Custom app icon
+- Developer ID signing
+- Apple notarization
 - Keyboard accessibility improvements
 - Additional icon presets
 
@@ -142,4 +179,4 @@ Run:
 
 MIT License.
 
-See LICENSE.
+See [LICENSE](LICENSE).
