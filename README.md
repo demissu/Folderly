@@ -19,9 +19,9 @@ Just folders.
 
 Download the latest version of Folderly from **Releases**.
 
-For v0.1.0, download:
+For v0.2.0, download:
 
-`Folderly-v0.1.0.zip`
+`Folderly-v0.2.0.zip`
 
 ### Install
 
