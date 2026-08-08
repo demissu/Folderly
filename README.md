@@ -17,19 +17,31 @@ Just folders.
 
 ## Download
 
-Download the latest macOS build from the repository's **Releases** section.
+Download the latest version of Folderly from **Releases**.
 
 For v0.1.0, download:
 
 `Folderly-v0.1.0.zip`
 
-Then:
+### Install
 
 1. Unzip the archive.
-2. Move `Folderly.app` to Applications.
+2. Move `Folderly.app` to your Applications folder.
 3. Open Folderly.
 
-> Folderly v0.1.0 is currently ad-hoc signed and not yet notarized by Apple. macOS may show a Gatekeeper warning on another Mac.
+### If macOS blocks Folderly
+
+Folderly is currently distributed outside the Mac App Store and is not notarized by Apple.
+
+If macOS prevents it from opening:
+
+1. Open **System Settings → Privacy & Security**.
+2. Scroll down to the security section.
+3. Find the message about Folderly.
+4. Click **Open Anyway**.
+5. Confirm **Open**.
+
+You only need to do this the first time.
 
 ## Features
 
