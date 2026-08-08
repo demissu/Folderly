@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# Xcode / Apple tooling
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xccheckout
+*.xcscmblueprint
+
+# Editors
+.vscode/
+.idea/
+
+# Temporary files
+*.swp
+*.tmp
+*.log
+
+# Local environment
+.env
+.env.*
+!.env.example
